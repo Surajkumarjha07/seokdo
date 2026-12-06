@@ -25,7 +25,7 @@ Networks time out, clients retry, users double-click. Without protection, a retr
 <dependency>
     <groupId>io.github.surajkumarjha07</groupId>
     <artifactId>idempotency-autoconfigure</artifactId>
-    <version>0.1.0</version>
+    <version>0.0.1</version>
 </dependency>
 ```
 
@@ -68,7 +68,7 @@ To use a business value as the key instead of a header:
 
 ## ⚠️ Status
 
-**0.1.0 is for single-instance and development use.** The only store in this release is in-memory, so records are per instance and lost on restart.
+**0.0.1 is for single-instance and development use.** The only store in this release is in-memory, so records are per instance and lost on restart.
 
 - ✅ In-memory store
 - 🔜 Redis store
