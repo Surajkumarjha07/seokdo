@@ -1,4 +1,4 @@
-ridempotency-spring-boot/
+idempotency-spring-boot/
 ├── pom.xml
 ├── README.md
 ├── LICENSE
