@@ -32,6 +32,6 @@ build/
 ### VS Code ###
 .vscode/
 .env
-./seokdo-private-key.asc
 mvnw
 mvnw.cmd
+/seokdo-private-key.asc
