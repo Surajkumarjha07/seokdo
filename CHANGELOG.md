@@ -22,4 +22,3 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - Fixed missing `META-INF` configuration required for Spring Boot auto-configuration discovery.
-- Resolved an issue that prevented Spring Boot from automatically configuring the library.
