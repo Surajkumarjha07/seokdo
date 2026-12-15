@@ -18,15 +18,6 @@ public class RedisIdempotencyStore implements IdempotencyStore {
     private final ObjectMapper mapper;
     private final Clock clock;
 
-//    Atomically release the lock, but only while the record is IN_PROGRESS (never delete a COMPLETED one)
-    private static final DefaultRedisScript<Long> RELEASE_IF_IN_PROGRESS = new DefaultRedisScript<>(
-            "local v = redis.call('GET', KEYS[1]) " +
-                    "if v and string.find(v, '\"status\":\"IN_PROGRESS\"', 1, true) then " +
-                    "return redis.call('DEL', KEYS[1]) end " +
-                    "return 0",
-            Long.class
-    );
-
     public RedisIdempotencyStore(
             StringRedisTemplate redisTemplate,
             ObjectMapper mapper,
@@ -36,6 +27,15 @@ public class RedisIdempotencyStore implements IdempotencyStore {
         this.mapper = mapper;
         this.clock = clock;
     }
+
+//    Atomically release the lock, but only while the record is IN_PROGRESS (never delete a COMPLETED one)
+    private static final DefaultRedisScript<Long> RELEASE_IF_IN_PROGRESS = new DefaultRedisScript<>(
+            "local v = redis.call('GET', KEYS[1]) " +
+                    "if v and string.find(v, '\"status\":\"IN_PROGRESS\"', 1, true) then " +
+                    "return redis.call('DEL', KEYS[1]) end " +
+                    "return 0",
+            Long.class
+    );
 
     @Override
     public boolean tryAcquire(String key, String requestHash, Duration lockTtl) {
