@@ -1,4 +1,4 @@
-package io.github.surajkumarjha07.idempotency.autoconfigure.support;
+package io.github.surajkumarjha07.idempotency.autoconfigure;
 
 import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.IdempotencyAutoConfiguration;
 import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.aspect.IdempotencyAspect;
