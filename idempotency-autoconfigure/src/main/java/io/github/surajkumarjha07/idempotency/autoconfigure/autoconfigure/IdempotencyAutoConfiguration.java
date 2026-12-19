@@ -1,6 +1,8 @@
 package io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure;
 
 import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.aspect.IdempotencyAspect;
+import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.cleanup.IdempotencyCleanupProperties;
+import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.cleanup.IdempotencyCleanupTask;
 import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.key.DefaultKeyResolver;
 import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.serialization.JacksonResponseSerializer;
 import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.store.InMemoryIdempotencyStore;
@@ -11,9 +13,8 @@ import io.github.surajkumarjha07.idempotency_core.serialization.ResponseSerializ
 import io.github.surajkumarjha07.idempotency_core.store.IdempotencyStore;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.autoconfigure.condition.*;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.ClassPathResource;
@@ -29,6 +30,7 @@ import java.time.Clock;
 import java.time.Duration;
 
 @AutoConfiguration
+@EnableConfigurationProperties(IdempotencyCleanupProperties.class)
 public class IdempotencyAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
@@ -46,6 +48,13 @@ public class IdempotencyAutoConfiguration {
     @ConditionalOnMissingBean
     ResponseSerializer idempotencyResponseSerializer(ObjectMapper mapper) {
         return new JacksonResponseSerializer(mapper);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    IdempotencyAspect idempotencyAspect(IdempotencyStore store, KeyResolver resolver,
+                                        ResponseSerializer serializer) {
+        return new IdempotencyAspect(store, resolver, serializer, Duration.ofSeconds(60));
     }
 
     @Bean
@@ -68,13 +77,6 @@ public class IdempotencyAutoConfiguration {
         ) {
             return new RedisIdempotencyStore(redisTemplate, mapper, clock);
         }
-    }
-
-    @Bean
-    @ConditionalOnMissingBean
-    IdempotencyAspect idempotencyAspect(IdempotencyStore store, KeyResolver resolver,
-                                        ResponseSerializer serializer) {
-        return new IdempotencyAspect(store, resolver, serializer, Duration.ofSeconds(60));
     }
 
     @Configuration(proxyBeanMethods = false)
@@ -107,7 +109,15 @@ public class IdempotencyAutoConfiguration {
         @Bean
         @ConditionalOnMissingBean(IdempotencyStore.class)
         IdempotencyStore jdbcStore(JdbcTemplate template, Clock clock) {
-            return new JdbcIdempotencyStore(template, clock, "idempotency_table");
+            return new JdbcIdempotencyStore(template, clock, "idempotency_record");
         }
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "idempotency.cleanup", name = "enabled", havingValue = "true")
+    @ConditionalOnExpression("'${idempotency.store:in-memory}' != 'redis'")
+    IdempotencyCleanupTask idempotencyCleanupTask(IdempotencyStore store,
+                                                  IdempotencyCleanupProperties props) {
+        return new IdempotencyCleanupTask(store, props);
     }
 }

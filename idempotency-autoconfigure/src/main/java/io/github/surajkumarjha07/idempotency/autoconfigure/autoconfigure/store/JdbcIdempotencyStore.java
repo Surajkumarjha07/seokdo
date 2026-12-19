@@ -9,11 +9,13 @@ import org.springframework.jdbc.core.RowMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Optional;
 
 public class JdbcIdempotencyStore implements IdempotencyStore {
@@ -47,23 +49,24 @@ public class JdbcIdempotencyStore implements IdempotencyStore {
         this.insertSql = "INSERT INTO " + table
                 + " (idem_key, status, request_hash, response, expires_at) VALUES (?, ?, ?, NULL, ?)";
         this.selectSql = "SELECT * FROM " + table
-                + " WHERE idem_key == ? AND expires_at > ?";
+                + " WHERE idem_key = ? AND expires_at > ?";
         this.completeSql = "UPDATE " + table
                 + " SET status = ?, response = ?, expires_at = ? WHERE idem_key = ?";
         this.releaseSql = "DELETE FROM " + table + " WHERE idem_key = ? AND status = ?";
-        this.deleteExpiredSql = "DELETE FROM " + table + " WHERE expires_at <= ?";
+        this.deleteExpiredSql = "DELETE FROM " + table + " WHERE idem_key =? AND expires_at <= ?";
     }
 
     @Override
     public boolean tryAcquire(String key, String requestHash, Duration lockTtl) {
         String hashedKey = hashKey(key);
         Instant now = clock.instant();
+        Instant expiresAt = now.plus(lockTtl);
 
         jdbc.update(deleteExpiredSql, hashedKey, Timestamp.from(now));
 
         try {
             jdbc.update(insertSql, hashedKey, IdempotencyStatus.IN_PROGRESS.name(),
-                    requestHash, Timestamp.from(now));
+                    requestHash, Timestamp.from(expiresAt));
             return true;
         } catch (DuplicateKeyException e) {
             return false;
@@ -97,6 +100,33 @@ public class JdbcIdempotencyStore implements IdempotencyStore {
                 hashKey(key),
                 IdempotencyStatus.IN_PROGRESS.name()
         );
+    }
+
+    @Override
+    public int deleteExpired(int batchSize) {
+        Timestamp now = Timestamp.from(clock.instant());
+
+        List<String> keys = jdbc.query(con -> {
+            PreparedStatement ps = con.prepareStatement(
+                    "SELECT idem_key FROM " + table + " WHERE expires_at <= ?"
+            );
+            ps.setTimestamp(1, now);
+            ps.setMaxRows(batchSize);
+            return ps;
+        }, (rs, i) -> rs.getString(1));
+
+        if (keys.isEmpty()) return 0;
+
+        jdbc.batchUpdate(
+                "DELETE FROM " + table + " WHERE idem_key = ? AND expires_at <= ?",
+                keys,
+                keys.size(),
+                (ps, key) -> {
+                    ps.setString(1, key);
+                    ps.setTimestamp(2, now);
+                });
+
+        return keys.size();
     }
 
     private static String hashKey(String key) {

@@ -66,8 +66,20 @@ public class InMemoryIdempotencyStore implements IdempotencyStore {
         );
     }
 
-    public void purgeExpired() {
+    @Override
+    public int deleteExpired(int batchSize) {
         Instant now = clock.instant();
-        records.values().removeIf(record -> record.isExpired(now));
+        int removed = 0;
+
+        var it = records.entrySet().iterator();
+        while (it.hasNext() && removed < batchSize) {
+            var entry = it.next();
+
+            if (entry.getValue().isExpired(now) && records.remove(entry.getKey(), entry.getValue())) {
+                removed++;
+            }
+        }
+
+        return removed;
     }
 }

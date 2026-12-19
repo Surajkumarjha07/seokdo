@@ -17,7 +17,8 @@ Networks time out, clients retry, users double-click. Without protection, a retr
 - 🔑 **Flexible keys.** Read the key from a request header, or build it from method arguments with a SpEL expression.
 - 🛡️ **Payload check.** Reusing a key with a different request body is rejected.
 - 🔒 **Duplicate-in-flight protection.** A second request that arrives while the first is still running is rejected.
-- 🔌 **Pluggable storage.** Everything goes through an `IdempotencyStore` interface, so you can bring your own store.
+- 🔌 **Pluggable storage.** In-memory, Redis and JDBC are built in, and everything goes through an `IdempotencyStore` interface, so you can bring your own store.
+- 🧹 **Optional cleanup.** A background job removes expired records from JDBC and in-memory stores.
 
 ## 📦 Install
 
@@ -25,7 +26,7 @@ Networks time out, clients retry, users double-click. Without protection, a retr
 <dependency>
     <groupId>io.github.surajkumarjha07</groupId>
     <artifactId>idempotency-autoconfigure</artifactId>
-    <version>0.0.3</version>
+    <version>0.0.4</version>
 </dependency>
 ```
 
@@ -66,14 +67,68 @@ To use a business value as the key instead of a header:
 4. Duplicates get the saved response. A different payload or a request still in progress is rejected with `PayloadMismatchException` or `RequestInProgressException`.
 5. If your method throws, the claim is released so the client can retry.
 
+## 🗄️ Storage
+
+Pick a store with `idempotency.store`:
+
+| Value | Store | Use for |
+|---|---|---|
+| `in-memory` (default) | In-memory | Development and single instance. Records are lost on restart. |
+| `redis` | Redis | Multiple instances. Keys expire natively through TTL. |
+| `jdbc` | SQL database | Multiple instances, with MySQL, PostgreSQL or H2. |
+
+### JDBC
+
+```properties
+idempotency.store=jdbc
+idempotency.jdbc.initialize-schema=true   # creates the idempotency_record table
+```
+
+`initialize-schema` runs the bundled script for MySQL, PostgreSQL or H2. For any other database, create the table yourself. Add an index on `expires_at`, so cleanup does not scan the whole table.
+
+### Redis
+
+```properties
+idempotency.store=redis
+```
+
+Requires a `StringRedisTemplate` (for example, from `spring-boot-starter-data-redis`).
+
+## 🧹 Cleanup of expired records
+
+JDBC rows and in-memory entries are not removed when they expire unless the same key is used again, so the table or map grows with every unique key. Turn on the background cleanup to remove them:
+
+```properties
+idempotency.cleanup.enabled=true      # off by default
+idempotency.cleanup.interval=10m
+idempotency.cleanup.batch-size=500
+```
+
+- Deletes run in batches, so a large backlog does not lock your table.
+- Redis does not need it, because keys expire natively. The job is not started for Redis.
+- With several app instances, every instance runs the sweep. This is safe, only redundant.
+- A custom store can implement `deleteExpired(int batchSize)` and return the number of records it removed. The default returns `0`.
+
+## 🧩 Custom store
+
+Define your own `IdempotencyStore` bean and the default store backs off:
+
+```java
+@Bean
+IdempotencyStore myStore() {
+    return new MyStore();
+}
+```
+
 ## ⚠️ Status
 
-**0.0.3 is for single-instance and development use.** The only store in this release is in-memory, so records are per instance and lost on restart.
+**Early release (0.0.x).** The API may still change.
 
 - ✅ In-memory store
-- 🔜 Redis store
-- 🔜 JDBC (SQL database) store
-- 🧩 Custom store: define your own `IdempotencyStore` bean and the default backs off
+- ✅ Redis store
+- ✅ JDBC (SQL database) store
+- ✅ Optional cleanup of expired records
+- 🧩 Custom store
 
 ## 📄 License
 
