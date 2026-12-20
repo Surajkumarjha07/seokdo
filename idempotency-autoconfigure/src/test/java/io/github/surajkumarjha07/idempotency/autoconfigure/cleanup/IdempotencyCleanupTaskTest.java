@@ -1,4 +1,4 @@
-package io.github.surajkumarjha07.idempotency.autoconfigure;
+package io.github.surajkumarjha07.idempotency.autoconfigure.cleanup;
 
 import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.cleanup.IdempotencyCleanupProperties;
 import io.github.surajkumarjha07.idempotency.autoconfigure.autoconfigure.cleanup.IdempotencyCleanupTask;
